@@ -39,7 +39,26 @@ jobs:
           shared-key: release-x64
           save-if: false
       - name: Release build
-        run: cargo build --release -p rf-app -p rf-dialog
+        shell: pwsh
+        run: |
+          cargo build --release -p rf-app -p rf-dialog 2>&1 | Tee-Object -FilePath build-output.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Select-String -Path build-output.txt -Pattern 'LNK4104|LNK4197' -Quiet) { throw 'COM export linker warning' }
+      - name: Validate COM DLL exports
+        shell: pwsh
+        run: |
+          $dll = 'target/release/rustyfiles_dialog.dll'
+          $exports = & llvm-readobj --coff-exports $dll
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect DLL exports' }
+          foreach ($name in @('DllCanUnloadNow', 'DllGetClassObject')) {
+            if (-not ($exports -match "^\s*Name: $name\s*$")) { throw "Missing DLL export: $name" }
+          }
+          $lib = "$dll.lib"
+          if (Test-Path $lib) {
+            $symbols = & llvm-nm $lib
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect import library' }
+            if ($symbols -match '\b(?:__imp_)?Dll(?:CanUnloadNow|GetClassObject)\b') { throw 'COM entry point leaked into import library' }
+          }
 
   build-arm64:
     # Windows on ARM: cross-compiled on the x64 runner, so it is built but not tested (the tests above cover the shared code).
@@ -55,7 +74,26 @@ jobs:
           shared-key: release-arm64
           save-if: false
       - name: Release build (ARM64)
-        run: cargo build --release --locked --target aarch64-pc-windows-msvc -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
+        shell: pwsh
+        run: |
+          cargo build --release --locked --target aarch64-pc-windows-msvc -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher 2>&1 | Tee-Object -FilePath build-output.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Select-String -Path build-output.txt -Pattern 'LNK4104|LNK4197' -Quiet) { throw 'COM export linker warning' }
+      - name: Validate COM DLL exports
+        shell: pwsh
+        run: |
+          $dll = 'target/aarch64-pc-windows-msvc/release/rustyfiles_dialog.dll'
+          $exports = & llvm-readobj --coff-exports $dll
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect DLL exports' }
+          foreach ($name in @('DllCanUnloadNow', 'DllGetClassObject')) {
+            if (-not ($exports -match "^\s*Name: $name\s*$")) { throw "Missing DLL export: $name" }
+          }
+          $lib = "$dll.lib"
+          if (Test-Path $lib) {
+            $symbols = & llvm-nm $lib
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect import library' }
+            if ($symbols -match '\b(?:__imp_)?Dll(?:CanUnloadNow|GetClassObject)\b') { throw 'COM entry point leaked into import library' }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: rustyfiles-arm64
