@@ -609,6 +609,7 @@ fn build_page(page: Page, p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyEle
 pub const OPEN_PAGE_PREFIX: &str = "rustyfiles-settings-page:";
 
 /// The page `--settings=<name>` asks for (an unknown name: DirectLook's, what the argument was first made for).
+#[cfg(test)]
 pub fn page_from_arg(name: &str) -> Page {
     match name {
         "speed" => Page::Speed,
