@@ -2,6 +2,13 @@
 // Git runs with --no-optional-locks so `git status` doesn't rewrite .git/index; HEAD and the
 // branch ref are watched instead of the index (watching the index rebuilt this on every build).
 fn main() {
+    // COM entry points are discovered by name, not linked through an import library.
+    // Scope the PRIVATE exports to the DLL, leaving the Rust library untouched.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        for name in ["DllCanUnloadNow", "DllGetClassObject"] {
+            println!("cargo:rustc-link-arg-cdylib=/EXPORT:{name},PRIVATE");
+        }
+    }
     #[cfg(windows)]
     version_resource("rustyfiles Open and Save dialogs", "rustyfiles_dialog.dll");
     let git = |args: &[&str]| {
